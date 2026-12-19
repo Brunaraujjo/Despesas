@@ -228,6 +228,41 @@
   .cycle-list-item .meta{font-size:11px; color:var(--muted); margin-top:2px;}
   .cycle-list-item .saldo{font-weight:700; white-space:nowrap;}
   .cycle-archived-note{background:var(--amber-bg); color:var(--amber); font-size:12px; padding:9px 12px; border-radius:10px; margin-bottom:14px; text-align:center; font-weight:600;}
+
+  /* ===== CATEGORIA / CONFERÊNCIA / IMPORTAÇÃO / QUINZENAS ===== */
+  .cat-sum{margin-bottom:14px;}
+  .cat-sum summary{padding:12px 14px; font-size:13.5px; font-weight:600; cursor:pointer; list-style:none; display:flex; justify-content:space-between;}
+  .cat-sum summary::-webkit-details-marker{display:none;}
+  .cat-sum .cat-row{display:flex; justify-content:space-between; padding:8px 14px; border-top:1px solid var(--line); font-size:13.5px;}
+  .tag-plan{display:inline-block; background:#E4EEEA; color:var(--primary-dark); font-size:9.5px; font-weight:700; padding:1px 6px; border-radius:20px; margin-left:6px;}
+  .check-row{margin-top:8px; padding:9px 12px; border-radius:10px; text-align:center; font-size:12.5px; font-weight:600; cursor:pointer; line-height:1.4;}
+  .check-row small{display:block; font-weight:500; font-size:11px; opacity:.85;}
+  .check-row.none{color:var(--amber); text-decoration:underline; font-weight:500; padding:4px;}
+  .check-row.ok{background:#E4EEEA; color:var(--primary-dark);}
+  .check-row.bad{background:var(--coral-bg); color:var(--coral);}
+  .import-btn{display:block; width:100%; margin-top:14px; padding:10px; background:none; border:1.5px dashed var(--line); border-radius:10px; color:var(--primary-dark); font-size:12.5px; font-weight:700;}
+  .sheet textarea{width:100%; min-height:150px; padding:10px 12px; border:1.5px solid var(--line); border-radius:10px; font-size:13px; font-family:ui-monospace,Menlo,monospace; background:#FCFCFB;}
+  .import-hint{font-size:12px; color:var(--muted); margin-bottom:10px; line-height:1.5;}
+  .import-preview{margin-top:8px; font-size:12.5px; color:var(--muted); line-height:1.5;}
+  .import-preview b{color:var(--ink);}
+  .seg{display:flex; gap:6px; margin-bottom:14px;}
+  .seg button{flex:1; padding:10px; border-radius:10px; border:none; background:#E6EAE5; color:var(--muted); font-size:13px; font-weight:700;}
+  .seg button.on{background:var(--primary-dark); color:#fff;}
+  .qz-title{width:100%; border:none; border-bottom:1px dashed var(--line); background:transparent; font-family:'Fraunces',serif; font-size:16px; font-weight:600; padding:4px 0 6px; color:var(--ink);}
+  .qz-title:focus{outline:none; border-bottom-color:var(--primary);}
+  .qz-group{background:var(--card); border-radius:var(--radius); box-shadow:0 1px 3px rgba(0,0,0,.05); padding:14px 14px 12px; margin-bottom:14px;}
+  .qz-group h3{font-size:14.5px; display:flex; justify-content:space-between; align-items:baseline;}
+  .qz-group .qz-acc{font-size:11px; color:var(--muted); margin:2px 0 6px;}
+  .qz-row{display:flex; align-items:center; gap:6px; padding:7px 4px; border-top:1px solid var(--line);}
+  .qz-row input[type=checkbox]{width:20px; height:20px; accent-color:var(--primary-dark); flex:none;}
+  .qz-row .qz-nome{flex:1; min-width:0; border:none; background:transparent; font-size:13.5px; color:var(--ink); padding:2px 0; font-family:inherit;}
+  .qz-row .qz-dia{width:40px; text-align:center; border:1.5px solid var(--line); border-radius:8px; padding:5px 2px; font-size:12px; background:#FCFCFB;}
+  .qz-row .qz-val{width:86px; text-align:right; border:1.5px solid var(--line); border-radius:8px; padding:6px; font-size:13px; background:#FCFCFB;}
+  .qz-row.done{background:#F1F7F3; border-radius:8px;}
+  .qz-row.done .qz-nome{color:var(--muted); text-decoration:line-through;}
+  .qz-row input:disabled{opacity:.65;}
+  .qz-del{background:none; border:none; color:var(--muted); font-size:16px; padding:2px 4px; opacity:.6;}
+  .qz-del:disabled{opacity:.15;}
 </style>
 <meta name="theme-color" content="#1F4038">
 <link rel="manifest" href="manifest.json">
@@ -431,7 +466,7 @@ function showToast(msg){
 }
 
 function defaultData(key){
-  const d = { expenses:[], income:[], remoteWork:[], debts:[], manualOpening:null, rates:{usd:5.3,eur:6.1} };
+  const d = { expenses:[], income:[], remoteWork:[], debts:[], manualOpening:null, appBalance:null, plan:qzDefaultPlan(), rates:{usd:5.3,eur:6.1} };
   if(key === FIRST_MONTH) d.manualOpening = JUNE_CLOSING_BALANCE;
   return d;
 }
@@ -444,6 +479,8 @@ async function loadMonth(key){
     data.expenses = data.expenses||[]; data.income = data.income||[]; data.remoteWork = data.remoteWork||[];
     data.debts = data.debts||[]; data.rates = data.rates||{usd:5.3,eur:6.1};
     if(data.manualOpening===undefined) data.manualOpening = null;
+    if(data.appBalance===undefined) data.appBalance = null;   // saldo do app Revolut (conferência)
+    data.plan = qzNormalizePlan(data.plan);                    // planejamento das duas quinzenas
     cache[key] = data;
     return data;
   }catch(e){
@@ -500,9 +537,18 @@ async function render(){
   const fabEl = document.getElementById('fabAdd');
   if(activeTab === 'planejamento'){
     if(ledgerEl) ledgerEl.style.display = 'none';
-    if(monthNavEl) monthNavEl.style.display = 'none';
     if(fabEl) fabEl.style.display = 'none';
-    renderPlanejamento();
+    if(plMode === 'quinz'){
+      // novo: planejamento por quinzena, navega pelos meses
+      if(monthNavEl) monthNavEl.style.display = '';
+      document.getElementById('monthLabel').textContent = monthLabelOf(currentKey);
+      document.getElementById('todayLink').textContent = currentKey===todayKey ? '' : 'toque para voltar a hoje';
+      await renderQuinzenas();
+    } else {
+      // ciclo antigo (continua funcionando como antes)
+      if(monthNavEl) monthNavEl.style.display = 'none';
+      renderPlanejamento();
+    }
     return;
   }
   if(activeTab === 'investimentos'){
@@ -542,9 +588,47 @@ function renderLedger(opening, income, expenses, final, data){
       <div class="lbl">Saldo atual</div>
       <div class="val num ${final>=0?'pos':'neg'}">${fmt(final)}</div>
     </div>
+    ${appCheckHtml(final, data)}
     <div class="opening-edit" id="editOpening">${(data.manualOpening!==null && data.manualOpening!==undefined) ? 'Saldo inicial ajustado manualmente · editar' : 'Ajustar saldo do mês anterior manualmente'}</div>
   `;
   document.getElementById('editOpening').onclick = ()=>openOpeningEditor(data);
+  const ea = document.getElementById('editApp');
+  if(ea) ea.onclick = ()=>openAppBalanceEditor(data);
+}
+
+// ---- Conferência com o saldo do app do Revolut (igual à célula "Diferença" da planilha) ----
+function r2(n){ return Math.round((Number(n)||0)*100)/100; }
+function appCheckHtml(final, data){
+  const ap = data.appBalance;
+  if(ap===null || ap===undefined) return `<div class="check-row none" id="editApp">Conferir com o saldo do app Revolut</div>`;
+  const diff = r2(final - Number(ap));
+  if(diff===0) return `<div class="check-row ok" id="editApp">✓ Fechou com o app (${fmtShort(ap)})</div>`;
+  const dica = diff>0 ? 'o app tem menos que o Livro-Caixa: falta lançar algum gasto?' : 'o app tem mais que o Livro-Caixa: falta lançar alguma entrada?';
+  return `<div class="check-row bad" id="editApp">Diferença: ${fmtShort(Math.abs(diff))} · saldo do app ${fmtShort(ap)}<small>${dica}</small></div>`;
+}
+
+function openAppBalanceEditor(data){
+  const overlay = document.createElement('div');
+  overlay.className='sheet-overlay';
+  overlay.innerHTML = `<div class="sheet">
+    <h3>Saldo no app do Revolut</h3>
+    <div class="import-hint">Digite o saldo disponível que aparece no app agora. O Livro-Caixa compara com o saldo calculado e mostra a diferença.</div>
+    <div class="field"><label>Saldo do app (R$)</label><input type="number" step="0.01" id="apInput" value="${data.appBalance!==null && data.appBalance!==undefined ? data.appBalance : ''}" placeholder="Deixe em branco para remover"></div>
+    <div class="sheet-actions">
+      <button class="btn btn-ghost" id="apCancel">Cancelar</button>
+      <button class="btn btn-primary" id="apSave">Salvar</button>
+    </div>
+  </div>`;
+  document.body.appendChild(overlay);
+  overlay.addEventListener('click',e=>{if(e.target===overlay) overlay.remove();});
+  document.getElementById('apCancel').onclick=()=>overlay.remove();
+  document.getElementById('apSave').onclick=async()=>{
+    const v = document.getElementById('apInput').value;
+    data.appBalance = v==='' ? null : Number(v);
+    await saveMonth(currentKey);
+    overlay.remove();
+    render();
+  };
 }
 
 function openOpeningEditor(data){
@@ -577,32 +661,59 @@ function renderTabContent(data){
   else if(activeTab==='trabalho') main.innerHTML = renderTrabalho(data);
   else if(activeTab==='dividas') main.innerHTML = renderDividas(data);
   attachDeleteHandlers(data);
+  const bi = document.getElementById('btnImport');
+  if(bi) bi.onclick = ()=>openImportSheet(data, activeTab==='receitas' ? 'income' : 'expenses');
+}
+
+// ---- categoria das despesas ----
+const CAT_PADRAO = ["Uber/99","Padaria","Adega","Mercado","Delivery","Farmácia","Carro","Compras online","Casa","Investimento"];
+function expCatLabel(e){
+  const c = (e.cat||'').trim();
+  if(c) return c;
+  if(e.grupo) return qzGroupShort(e.grupo);
+  return 'Sem categoria';
+}
+function catSuggestions(){
+  const set = new Set(CAT_PADRAO);
+  Object.values(cache).forEach(m=>(m.expenses||[]).forEach(e=>{ if(e.cat && e.cat.trim()) set.add(e.cat.trim()); }));
+  return Array.from(set).sort((a,b)=>a.localeCompare(b,'pt-BR'));
+}
+function importBtnHtml(){ return `<button class="import-btn" id="btnImport">⬇ Importar lançamentos (colar do Excel/Sheets)</button>`; }
+function catSummaryHtml(data){
+  const m = {};
+  data.expenses.forEach(e=>{ const k=expCatLabel(e); m[k]=(m[k]||0)+(Number(e.value)||0); });
+  const rows = Object.entries(m).sort((a,b)=>b[1]-a[1]);
+  return `<details class="card cat-sum"><summary><span>Totais por categoria</span><span class="num" style="color:var(--muted)">${rows.length} ▾</span></summary>${
+    rows.map(([k,v])=>`<div class="cat-row"><span>${escapeHtml(k)}</span><span class="num" style="font-weight:600">${fmtShort(v)}</span></div>`).join('')
+  }</details>`;
 }
 
 function renderDespesas(data){
   const total = sum(data.expenses);
   if(data.expenses.length===0){
     return `<div class="section-title"><h2>Despesas</h2><span class="total num">${fmt(0)}</span></div>
-    <div class="card"><div class="empty"><b>Nenhuma despesa lançada</b>Toque em + para adicionar o primeiro gasto do mês.</div></div>`;
+    <div class="card"><div class="empty"><b>Nenhuma despesa lançada</b>Toque em + para adicionar o primeiro gasto do mês.</div></div>${importBtnHtml()}`;
   }
   const byDay = {};
   data.expenses.forEach(e=>{ (byDay[e.day]=byDay[e.day]||[]).push(e); });
   const days = Object.keys(byDay).map(Number).sort((a,b)=>a-b);
-  let html = `<div class="section-title"><h2>Despesas</h2><span class="total num">${fmt(total)}</span></div><div class="card">`;
+  let html = `<div class="section-title"><h2>Despesas</h2><span class="total num">${fmt(total)}</span></div>${catSummaryHtml(data)}<div class="card">`;
   days.forEach(day=>{
     const items = byDay[day];
     const dayTotal = sum(items);
     html += `<div class="day-group"><div class="day-head"><span>Dia ${day} · ${weekdayOf(currentKey,day)}</span><span>${fmtShort(dayTotal)}</span></div>`;
     items.forEach(it=>{
-      html += `<div class="item-row"><div class="item-desc">${escapeHtml(it.desc||'Sem descrição')}</div><div class="item-value">${fmtShort(it.value)}</div><button class="item-del" data-list="expenses" data-id="${it.id}">×</button></div>`;
+      const catTxt = (it.cat||'').trim() || (it.grupo ? qzGroupShort(it.grupo) : '');
+      const sub = (catTxt || it.planId) ? `<span class="plat">${escapeHtml(catTxt)}${it.planId?'<span class="tag-plan">planejamento</span>':''}</span>` : '';
+      html += `<div class="item-row"><div class="item-desc">${escapeHtml(it.desc||'Sem descrição')}${sub}</div><div class="item-value">${fmtShort(it.value)}</div><button class="item-del" data-list="expenses" data-id="${it.id}">×</button></div>`;
     });
     html += `</div>`;
   });
-  html += `</div>`;
+  html += `</div>${importBtnHtml()}`;
   return html;
 }
 
-function renderReceitas(data){
+function renderReceitasBase(data){
   const remoteTotal = remoteTotalBRL(data);
   const outrasTotal = sum(data.income);
   const total = remoteTotal + outrasTotal;
@@ -618,6 +729,8 @@ function renderReceitas(data){
   html += `</div>`;
   return html;
 }
+
+function renderReceitas(data){ return renderReceitasBase(data) + importBtnHtml(); }
 
 function renderTrabalho(data){
   const total = remoteTotalBRL(data);
@@ -674,6 +787,10 @@ function attachDeleteHandlers(data){
   document.querySelectorAll('.item-del').forEach(btn=>{
     btn.onclick = async ()=>{
       const list = btn.dataset.list, id = btn.dataset.id;
+      if(list==='expenses'){
+        const gone = data.expenses.find(i=>i.id===id);
+        if(gone && gone.planId) qzResetByPlanId(data, gone.planId);  // desmarca o item no planejamento
+      }
       data[list] = data[list].filter(i=>i.id!==id);
       await saveMonth(currentKey);
       render();
@@ -709,7 +826,9 @@ function openAddSheet(){
         <div class="field"><label>Dia</label><input type="number" id="fDay" min="1" max="${maxDay}" value="${new Date().getDate()<=maxDay?new Date().getDate():1}"></div>
         <div class="field"><label>Valor (R$)</label><input type="number" step="0.01" id="fValue" placeholder="0,00"></div>
       </div>
-      <div class="field"><label>Descrição</label><input type="text" id="fDesc" placeholder="Ex: Padaria, Mercado…"></div>`;
+      <div class="field"><label>Descrição</label><input type="text" id="fDesc" placeholder="Ex: Padaria, Mercado…"></div>
+      <div class="field"><label>Categoria (opcional)</label><input type="text" id="fCat" list="catList" autocomplete="off" placeholder="Ex: Uber/99, Padaria, Mercado…">
+        <datalist id="catList">${catSuggestions().map(c=>`<option value="${escapeHtml(c)}">`).join('')}</datalist></div>`;
   } else if(activeTab==='receitas'){
     formHtml = `<h3>Nova receita</h3>
       <div class="field"><label>Descrição</label><input type="text" id="fDesc" placeholder="Ex: Ajuda família, Meliuz…"></div>
@@ -763,7 +882,7 @@ function openAddSheet(){
     if(!value || value<=0){ showToast('Informe um valor válido'); return; }
     if(activeTab==='despesas'){
       const day = Math.min(maxDay, Math.max(1, Number(document.getElementById('fDay').value)||1));
-      data.expenses.push({id:uid(), day, desc:document.getElementById('fDesc').value.trim(), value});
+      data.expenses.push({id:uid(), day, desc:document.getElementById('fDesc').value.trim(), cat:document.getElementById('fCat').value.trim(), value});
     } else if(activeTab==='receitas'){
       data.income.push({id:uid(), desc:document.getElementById('fDesc').value.trim(), value});
     } else if(activeTab==='trabalho'){
@@ -1169,8 +1288,286 @@ function renderPlanejamento(){
   document.querySelectorAll('[data-goto-cycle]').forEach(el=>{
     el.onclick = ()=>plGoToCycle(el.getAttribute('data-goto-cycle'));
   });
+  main.insertAdjacentHTML('afterbegin', plModeBarHtml());
+  plBindModeBar();
 }
 
+
+
+// ============================================================
+// IMPORTAÇÃO (colar linhas do Excel/Sheets)
+// ============================================================
+function parseMoney(t){
+  let x = String(t==null?'':t).replace(/R\$|\s/g,'');
+  if(!x) return NaN;
+  if(x.includes(',')) x = x.replace(/\./g,'').replace(',','.');
+  else if(/^\d{1,3}(\.\d{3})+$/.test(x)) x = x.replace(/\./g,'');   // 1.000 -> 1000
+  const n = Number(x);
+  return isFinite(n) ? r2(n) : NaN;
+}
+function splitLine(line){ return (line.includes('\t') ? line.split('\t') : line.split(';')).map(p=>p.trim()); }
+
+// devolve { ok:[...], bad:[linhas ignoradas] }
+function parseImport(kind, text, maxDay){
+  const ok = [], bad = [];
+  String(text||'').split(/\r?\n/).forEach(raw=>{
+    const line = raw.trim();
+    if(!line) return;
+    const p = splitLine(line);
+    if(kind==='expenses'){            // dia ; descrição ; valor ; categoria(opcional)
+      const day = parseInt(p[0],10), value = parseMoney(p[2]);
+      if(!(day>=1 && day<=maxDay) || !(value>0)) return bad.push(line);
+      ok.push({day, desc:p[1]||'Sem descrição', value, cat:p[3]||''});
+    } else if(kind==='income'){       // descrição ; valor
+      const value = parseMoney(p[1]);
+      if(!(value>0)) return bad.push(line);
+      ok.push({desc:p[0]||'Sem descrição', value});
+    } else {                          // plan: grupo ; nome ; valor ; dia(opcional)
+      const grupo = qzGroupFromText(p[0]||''), value = parseMoney(p[2]);
+      if(!grupo || !(value>0)) return bad.push(line);
+      const dia = parseInt(p[3],10);
+      ok.push({grupo, nome:p[1]||'Sem nome', value, dia:(dia>=1&&dia<=31)?dia:null});
+    }
+  });
+  return {ok, bad};
+}
+
+function openImportSheet(data, kind){
+  const maxDay = daysInMonth(currentKey);
+  const cfg = {
+    expenses:{ title:'Importar despesas', hint:'Uma despesa por linha: <b>dia;descrição;valor;categoria</b> (categoria é opcional).<br>Ex.: 3;Uber ida dentista;27,26;Uber/99', clear:'Apagar antes as despesas lançadas à mão neste mês (as do planejamento ficam)' },
+    income:  { title:'Importar receitas', hint:'Uma receita por linha: <b>descrição;valor</b>.<br>Ex.: INSS;3046,00', clear:'Apagar antes as outras receitas deste mês' },
+    plan:    { title:'Colar itens no planejamento', hint:'Um item por linha: <b>grupo;nome;valor;dia</b> (dia é opcional).<br>Grupos: investimento, dizimo, essenciais, credores, superfluo.<br>Ex.: credores;Tia Nice;1000,00', clear:'Apagar antes os itens ainda não marcados desta quinzena' }
+  }[kind];
+  const overlay = document.createElement('div');
+  overlay.className = 'sheet-overlay';
+  overlay.innerHTML = `<div class="sheet">
+    <h3>${cfg.title}</h3>
+    <div class="import-hint">${cfg.hint}<br>Pode separar por ponto e vírgula ou colar direto de uma planilha (tabulação). Valores como 1.234,56 funcionam.</div>
+    <textarea id="impText" placeholder="Cole aqui…"></textarea>
+    <div class="import-preview" id="impPrev">Nada para importar ainda.</div>
+    <label style="display:flex;gap:8px;align-items:flex-start;margin-top:10px;font-size:12.5px;color:var(--muted);"><input type="checkbox" id="impClear" style="margin-top:2px;"> <span>${cfg.clear}</span></label>
+    <div class="sheet-actions">
+      <button class="btn btn-ghost" id="impCancel">Cancelar</button>
+      <button class="btn btn-primary" id="impGo">Importar</button>
+    </div>
+  </div>`;
+  document.body.appendChild(overlay);
+  overlay.addEventListener('click',e=>{ if(e.target===overlay) overlay.remove(); });
+  document.getElementById('impCancel').onclick = ()=>overlay.remove();
+  const ta = document.getElementById('impText');
+  const refresh = ()=>{
+    const r = parseImport(kind, ta.value, maxDay);
+    const tot = r.ok.reduce((s,x)=>s+x.value,0);
+    document.getElementById('impPrev').innerHTML = r.ok.length || r.bad.length
+      ? `<b>${r.ok.length}</b> linha(s) válida(s) · total <b>${fmtShort(tot)}</b>` + (r.bad.length ? ` · <span style="color:var(--coral)">${r.bad.length} ignorada(s): ${escapeHtml(r.bad[0].slice(0,40))}${r.bad.length>1?'…':''}</span>` : '')
+      : 'Nada para importar ainda.';
+  };
+  ta.oninput = refresh;
+  document.getElementById('impGo').onclick = async ()=>{
+    const r = parseImport(kind, ta.value, maxDay);
+    if(!r.ok.length){ showToast('Nenhuma linha válida'); return; }
+    const clear = document.getElementById('impClear').checked;
+    if(kind==='expenses'){
+      if(clear) data.expenses = data.expenses.filter(e=>e.planId);
+      r.ok.forEach(x=>data.expenses.push({id:uid(), day:x.day, desc:x.desc, cat:x.cat, value:x.value}));
+    } else if(kind==='income'){
+      if(clear) data.income = [];
+      r.ok.forEach(x=>data.income.push({id:uid(), desc:x.desc, value:x.value}));
+    } else {
+      const q = data.plan[qzSel];
+      if(clear) q.itens = q.itens.filter(i=>i.feito);
+      r.ok.forEach(x=>q.itens.push({id:uid(), grupo:x.grupo, nome:x.nome, valor:x.value, dia:x.dia, feito:false, expId:null}));
+    }
+    await saveMonth(currentKey);
+    overlay.remove();
+    showToast(r.ok.length + ' linha(s) importada(s)');
+    render();
+  };
+}
+
+// ============================================================
+// PLANEJAMENTO POR QUINZENA
+// Marcar um item como "feito" lança o gasto em Despesas do mês;
+// desmarcar (ou apagar a despesa) desfaz o lançamento.
+// ============================================================
+const QZ_GROUPS = [
+  {key:'invest',    label:'1 · Investimento', short:'Investimento'},
+  {key:'dizimo',    label:'2 · Dízimo',       short:'Dízimo'},
+  {key:'essencial', label:'3 · Essenciais',   short:'Essenciais'},
+  {key:'credor',    label:'4 · Credores',     short:'Credores'},
+  {key:'superfluo', label:'5 · Supérfluos',   short:'Supérfluos'}
+];
+let plMode = 'quinz';   // 'quinz' (novo) ou 'old' (ciclo antigo)
+let qzSel = null;       // 'q1' ou 'q2'
+let qzFocusId = null;   // item recém-criado, para focar o nome
+let qzSaveTimer = null;
+
+function qzGroupShort(key){ const g = QZ_GROUPS.find(x=>x.key===key); return g ? g.short : ''; }
+function qzGroupFromText(t){
+  const x = String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
+  if(x.startsWith('invest')) return 'invest';
+  if(x.startsWith('diz'))    return 'dizimo';
+  if(x.startsWith('essen'))  return 'essencial';
+  if(x.startsWith('cred'))   return 'credor';
+  if(x.startsWith('super'))  return 'superfluo';
+  return null;
+}
+function qzDefaultQ(titulo){ return {titulo, recebimento:0, itens:[]}; }
+function qzDefaultPlan(){ return {q1:qzDefaultQ('1ª quinzena'), q2:qzDefaultQ('2ª quinzena')}; }
+function qzNormalizePlan(p){
+  p = p || {};
+  [['q1','1ª quinzena'],['q2','2ª quinzena']].forEach(([k,nome])=>{
+    const q = p[k] || {};
+    p[k] = {
+      titulo: (q.titulo!==undefined && q.titulo!==null) ? q.titulo : nome,
+      recebimento: Number(q.recebimento)||0,
+      itens: Array.isArray(q.itens) ? q.itens : []
+    };
+  });
+  return p;
+}
+function qzTotals(q){
+  const val = i=>Number(i.valor)||0;
+  const total = r2(q.itens.reduce((s,i)=>s+val(i),0));
+  const feito = r2(q.itens.filter(i=>i.feito).reduce((s,i)=>s+val(i),0));
+  const receb = Number(q.recebimento)||0;
+  return {total, feito, falta:r2(total-feito), receb, sobra:r2(receb-total)};
+}
+
+// lança o item como despesa do mês aberto
+function qzLaunch(data, it){
+  data.expenses = data.expenses.filter(e=>e.planId!==it.id);          // evita duplicar
+  const {y,m} = parseKey(currentKey);
+  const now = new Date();
+  const mesmoMes = now.getFullYear()===y && now.getMonth()+1===m;
+  const day = mesmoMes ? now.getDate() : Math.min(daysInMonth(currentKey), Math.max(1, Number(it.dia)||1));
+  const exp = {id:uid(), day, desc:it.nome||'Sem nome', cat:'', grupo:it.grupo, value:Number(it.valor)||0, planId:it.id};
+  data.expenses.push(exp);
+  it.feito = true; it.expId = exp.id;
+}
+function qzUnlaunch(data, it){
+  data.expenses = data.expenses.filter(e=>e.planId!==it.id);
+  it.feito = false; it.expId = null;
+}
+// despesa apagada em Despesas -> desmarca o item correspondente
+function qzResetByPlanId(data, planId){
+  ['q1','q2'].forEach(k=>{
+    (data.plan[k].itens||[]).forEach(i=>{ if(i.id===planId){ i.feito=false; i.expId=null; } });
+  });
+}
+
+function plModeBarHtml(){
+  return `<div class="seg" id="plModeBar"><button data-mode="quinz" class="${plMode==='quinz'?'on':''}">Quinzenas</button><button data-mode="old" class="${plMode==='old'?'on':''}">Ciclo (antigo)</button></div>`;
+}
+function plBindModeBar(){
+  document.querySelectorAll('#plModeBar button').forEach(b=>{ b.onclick = ()=>{ plMode = b.dataset.mode; render(); }; });
+}
+async function renderKeepScroll(){ const y = window.scrollY; await render(); window.scrollTo(0, y); }
+function qzSaveSoon(){
+  const k = currentKey;                       // guarda o mês, caso você troque de mês antes de salvar
+  clearTimeout(qzSaveTimer);
+  qzSaveTimer = setTimeout(()=>saveMonth(k), 700);
+}
+
+function qzRefreshSums(q){
+  const t = qzTotals(q); let acc = 0;
+  QZ_GROUPS.forEach(g=>{
+    const sub = r2(q.itens.filter(i=>i.grupo===g.key).reduce((s,i)=>s+(Number(i.valor)||0),0)); acc += sub;
+    const a = document.getElementById('qz-sub-'+g.key), b = document.getElementById('qz-acc-'+g.key);
+    if(a) a.textContent = fmtShort(sub);
+    if(b) b.textContent = 'acumulado: ' + fmtShort(acc);
+  });
+  const set = (id,v)=>{ const el = document.getElementById(id); if(el) el.textContent = v; };
+  set('qz-s-receb', fmtShort(t.receb)); set('qz-s-total', fmtShort(t.total));
+  set('qz-s-feito', fmtShort(t.feito)); set('qz-s-falta', fmtShort(t.falta));
+  const el = document.getElementById('qz-s-sobra');
+  if(el){ el.textContent = fmtShort(t.sobra); el.className = 'val ' + (t.sobra>=0 ? 'positive' : 'negative'); }
+}
+
+async function renderQuinzenas(){
+  const main = document.getElementById('mainContent');
+  const data = await loadMonth(currentKey);
+  if(!qzSel) qzSel = (currentKey===todayKey && new Date().getDate()>=15) ? 'q2' : 'q1';
+  const q = data.plan[qzSel];
+
+  let html = plModeBarHtml();
+  html += `<div class="seg" id="qzSeg"><button data-q="q1" class="${qzSel==='q1'?'on':''}">1ª quinzena</button><button data-q="q2" class="${qzSel==='q2'?'on':''}">2ª quinzena</button></div>`;
+  html += `<div class="pl-section">
+    <input class="qz-title" id="qzTitulo" type="text" value="${escapeHtml(q.titulo)}" placeholder="Ex: Recebimento de 05/01 (ref. 2ª quinzena anterior)">
+    <div class="pl-row" style="margin-top:8px;"><div class="pl-label">Recebimento planejado</div><input type="number" step="0.01" id="qzReceb" value="${q.recebimento||''}" placeholder="0,00"></div>
+  </div>`;
+  QZ_GROUPS.forEach(g=>{
+    html += `<div class="qz-group"><h3><span>${g.label}</span><span class="num" id="qz-sub-${g.key}">R$ 0,00</span></h3><div class="qz-acc" id="qz-acc-${g.key}"></div>`;
+    q.itens.filter(i=>i.grupo===g.key).forEach(it=>{
+      const lock = it.feito ? 'disabled' : '';
+      html += `<div class="qz-row ${it.feito?'done':''}" data-id="${it.id}">
+        <input type="checkbox" class="qz-chk" ${it.feito?'checked':''} title="marcar como feito (lança em Despesas)">
+        <input type="text" class="qz-nome" value="${escapeHtml(it.nome||'')}" placeholder="Nome do gasto" ${lock}>
+        <input type="number" class="qz-dia" min="1" max="31" placeholder="dia" value="${it.dia||''}" title="dia previsto (opcional)" ${lock}>
+        <input type="number" step="0.01" class="qz-val" value="${it.valor||''}" placeholder="0,00" ${lock}>
+        <button class="qz-del" title="remover" ${lock}>✕</button>
+      </div>`;
+    });
+    html += `<button class="pl-add-row" data-add="${g.key}">+ adicionar em ${g.short}</button></div>`;
+  });
+  html += `<div class="pl-section pl-summary"><h3><span class="tag">Σ</span>Resumo da quinzena</h3>
+    <div class="pl-row"><span>Recebimento planejado</span><span id="qz-s-receb">R$ 0,00</span></div>
+    <div class="pl-row"><span>− Total planejado</span><span id="qz-s-total">R$ 0,00</span></div>
+    <div class="pl-row"><span>Já feito (lançado em Despesas)</span><span id="qz-s-feito">R$ 0,00</span></div>
+    <div class="pl-row"><span>Falta pagar</span><span id="qz-s-falta">R$ 0,00</span></div>
+    <div class="pl-final-balance"><span class="lbl">Sobra planejada</span><span class="val" id="qz-s-sobra">R$ 0,00</span></div>
+    <div class="pl-note">Ao marcar um item como feito, ele entra em Despesas de ${monthLabelOf(currentKey)} (no dia de hoje se for o mês atual; senão no dia previsto do item, ou dia 1). Para editar um item já feito, desmarque primeiro.</div>
+  </div>
+  <button class="import-btn" id="qzImport">⬇ Colar lista de itens (grupo;nome;valor)</button>`;
+  main.innerHTML = html;
+  qzRefreshSums(q);
+  plBindModeBar();
+
+  main.querySelectorAll('#qzSeg button').forEach(b=>{ b.onclick = ()=>{ qzSel = b.dataset.q; render(); }; });
+  document.getElementById('qzTitulo').oninput = e=>{ q.titulo = e.target.value; qzSaveSoon(); };
+  document.getElementById('qzReceb').oninput  = e=>{ q.recebimento = Number(e.target.value)||0; qzSaveSoon(); qzRefreshSums(q); };
+  document.getElementById('qzImport').onclick = ()=>openImportSheet(data, 'plan');
+
+  main.querySelectorAll('.qz-row').forEach(row=>{
+    const it = q.itens.find(i=>i.id===row.dataset.id);
+    if(!it) return;
+    row.querySelector('.qz-nome').oninput = e=>{ it.nome = e.target.value; qzSaveSoon(); };
+    row.querySelector('.qz-dia').oninput  = e=>{ const n = parseInt(e.target.value,10); it.dia = n ? Math.min(31,Math.max(1,n)) : null; qzSaveSoon(); };
+    row.querySelector('.qz-val').oninput  = e=>{ it.valor = Number(e.target.value)||0; qzSaveSoon(); qzRefreshSums(q); };
+    row.querySelector('.qz-chk').onchange = async e=>{
+      const marcar = e.target.checked;
+      if(marcar && !(Number(it.valor)>0)){ showToast('Informe o valor antes de marcar'); e.target.checked = false; return; }
+      clearTimeout(qzSaveTimer);
+      if(marcar) qzLaunch(data, it); else qzUnlaunch(data, it);
+      await saveMonth(currentKey);
+      showToast(marcar ? 'Lançado em Despesas' : 'Lançamento removido');
+      renderKeepScroll();
+    };
+    row.querySelector('.qz-del').onclick = async ()=>{
+      if(it.feito) return;
+      q.itens = q.itens.filter(i=>i.id!==it.id);
+      clearTimeout(qzSaveTimer);
+      await saveMonth(currentKey);
+      renderKeepScroll();
+    };
+  });
+  main.querySelectorAll('[data-add]').forEach(b=>{
+    b.onclick = async ()=>{
+      const id = uid();
+      q.itens.push({id, grupo:b.dataset.add, nome:'', valor:0, dia:null, feito:false, expId:null});
+      qzFocusId = id;
+      clearTimeout(qzSaveTimer);
+      await saveMonth(currentKey);
+      renderKeepScroll();
+    };
+  });
+  if(qzFocusId){
+    const row = main.querySelector(`.qz-row[data-id="${qzFocusId}"] .qz-nome`);
+    if(row) row.focus();
+    qzFocusId = null;
+  }
+}
 
 
 // ---- INVESTIMENTOS ----
